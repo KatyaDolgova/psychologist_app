@@ -30,6 +30,14 @@ import { Button } from './ui/button';
 import { Progress } from './ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import {
+	LeaveSharedLesson,
+	LessonContactPicker,
+	LessonSharing,
+	shareWithContacts,
+	type SharingFailure,
+} from './LessonSharing';
+import { useUser } from '../context/UserContext';
+import {
 	FILE_TOO_LARGE_MESSAGE,
 	LESSON_EXTENSIONS,
 	MAX_LESSON_UPLOAD_MB,
@@ -40,6 +48,7 @@ import {
 	listLessons,
 	retryLesson,
 	uploadLesson,
+	type Contact,
 	type Lesson,
 	type LessonScope,
 	type ModelOption,
@@ -179,6 +188,8 @@ function ModelPicker({
 
 export default function Lessons() {
 	const token = localStorage.getItem('token') ?? '';
+	const { profile } = useUser();
+	const userId: unknown = profile?.data.id;
 	const [searchParams, setSearchParams] = useSearchParams();
 	// id урока хранится в адресе: после перезагрузки страницы опрос продолжается.
 	const lessonId = searchParams.get('lesson');
@@ -194,6 +205,11 @@ export default function Lessons() {
 	const [formError, setFormError] = useState('');
 	const [uploading, setUploading] = useState(false);
 	const [progress, setProgress] = useState(0);
+	const [recipients, setRecipients] = useState<Contact[]>([]);
+	const [uploadSharing, setUploadSharing] = useState<{
+		lessonId: string;
+		failures: SharingFailure[];
+	} | null>(null);
 
 	const [scope, setScope] = useState<LessonScope>('own');
 
@@ -299,10 +315,12 @@ export default function Lessons() {
 		setTranscript(null);
 		setPollError('');
 		setRetryError('');
+		setUploadSharing(null);
 	};
 
 	const handleUpload = async (e: React.FormEvent) => {
 		e.preventDefault();
+		if (uploading) return;
 		setFormError('');
 		if (!file) {
 			setFormError('Выберите файл записи');
@@ -322,9 +340,12 @@ export default function Lessons() {
 		setProgress(0);
 		try {
 			const created = await uploadLesson(token, { file, title, topic, model }, setProgress);
+			const { failures } = await shareWithContacts(token, created.id, recipients);
+			setUploadSharing(failures.length > 0 ? { lessonId: created.id, failures } : null);
 			setFile(null);
 			setTitle('');
 			setTopic('');
+			setRecipients([]);
 			openLesson(created);
 		} catch (err: any) {
 			setFormError(err.message || 'Не удалось загрузить запись');
@@ -353,6 +374,7 @@ export default function Lessons() {
 		models.find((m) => m.id === id)?.title ?? id;
 
 	if (lessonId) {
+		const currentLesson = lesson?.id === lessonId ? lesson : null;
 		return (
 			<div className='p-8 bg-gray-50 dark:bg-gray-900 min-h-screen'>
 				<Button
@@ -364,7 +386,7 @@ export default function Lessons() {
 					Все записи
 				</Button>
 				<LessonStatusCard
-					lesson={lesson?.id === lessonId ? lesson : null}
+					lesson={currentLesson}
 					transcript={transcript?.lesson_id === lessonId ? transcript : null}
 					pollError={pollError}
 					onRefresh={() => setPollRun((n) => n + 1)}
@@ -375,6 +397,22 @@ export default function Lessons() {
 					onRetry={handleRetry}
 					retrying={retrying}
 					retryError={retryError}
+					sharing={currentLesson?.is_owner ? (
+						<LessonSharing
+							key={lessonId}
+							token={token}
+							lessonId={lessonId}
+							initialFailures={uploadSharing?.lessonId === lessonId ? uploadSharing.failures : []}
+						/>
+					) : currentLesson && typeof userId === 'number' ? (
+						<LeaveSharedLesson
+							key={lessonId}
+							token={token}
+							lessonId={lessonId}
+							userId={userId}
+							onLeave={backToList}
+						/>
+					) : null}
 				/>
 			</div>
 		);
@@ -513,6 +551,13 @@ export default function Lessons() {
 										{formError}
 									</p>
 								)}
+
+								<LessonContactPicker
+									token={token}
+									selected={recipients}
+									onChange={setRecipients}
+									disabled={uploading}
+								/>
 
 								<Button
 									type='submit'
@@ -869,6 +914,7 @@ function LessonStatusCard({
 	onRetry,
 	retrying,
 	retryError,
+	sharing,
 }: {
 	lesson: Lesson | null;
 	transcript: Transcript | null;
@@ -881,6 +927,7 @@ function LessonStatusCard({
 	onRetry: () => void;
 	retrying: boolean;
 	retryError: string;
+	sharing: React.ReactNode;
 }) {
 	const status = lesson?.transcript_status ?? null;
 	const isOwner = lesson?.is_owner === true;
@@ -949,6 +996,8 @@ function LessonStatusCard({
 						<p>{transcript.note}</p>
 					</div>
 				)}
+
+				{sharing}
 
 				{status === 'DONE' && transcript && <TranscriptView transcript={transcript} />}
 
