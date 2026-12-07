@@ -42,6 +42,7 @@ const NAV_ITEMS_CLIENT: NavItem[] = [
 	{ to: '/favorites', icon: Heart, label: 'Избранное' },
 	{ to: '/sessions', icon: Calendar, label: 'Расписание' },
 	{ to: '/chats', icon: MessageSquare, label: 'Сообщения' },
+	{ to: '/lessons', icon: FileAudio, label: 'Записи уроков' },
 ];
 
 function ConfirmLogoutDialog({

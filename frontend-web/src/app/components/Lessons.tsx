@@ -28,6 +28,7 @@ import { Label } from './ui/label';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
 import { Progress } from './ui/progress';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import {
 	FILE_TOO_LARGE_MESSAGE,
 	LESSON_EXTENSIONS,
@@ -40,6 +41,7 @@ import {
 	retryLesson,
 	uploadLesson,
 	type Lesson,
+	type LessonScope,
 	type ModelOption,
 	type Transcript,
 	type TranscriptStatus,
@@ -82,6 +84,8 @@ const STATUS_VIEW: Record<
 
 const QUALITY_FIRST_RUN_HINT =
 	'При самом первом запуске варианта «Точнее» сервер скачивает модель (около 1,6 ГБ), это добавит несколько минут.';
+
+const SHARED_WAITING = 'Транскрипт ещё не готов';
 
 function extensionOf(name: string): string {
 	const dot = name.lastIndexOf('.');
@@ -191,10 +195,7 @@ export default function Lessons() {
 	const [uploading, setUploading] = useState(false);
 	const [progress, setProgress] = useState(0);
 
-	const [myLessons, setMyLessons] = useState<Lesson[]>([]);
-	const [listLoading, setListLoading] = useState(false);
-	const [listError, setListError] = useState('');
-	const [hasMore, setHasMore] = useState(false);
+	const [scope, setScope] = useState<LessonScope>('own');
 
 	const [lesson, setLesson] = useState<Lesson | null>(null);
 	const [transcript, setTranscript] = useState<Transcript | null>(null);
@@ -221,28 +222,9 @@ export default function Lessons() {
 		}
 	};
 
-	const fetchLessons = async (offset: number) => {
-		setListLoading(true);
-		setListError('');
-		try {
-			const page = await listLessons(token, LIST_PAGE_SIZE, offset);
-			setMyLessons((prev) => (offset === 0 ? page : [...prev, ...page]));
-			setHasMore(page.length === LIST_PAGE_SIZE);
-		} catch (e: any) {
-			setListError(e.message || 'Не удалось загрузить список записей');
-		} finally {
-			setListLoading(false);
-		}
-	};
-
 	useEffect(() => {
 		fetchModels();
 	}, []);
-
-	// Список обновляется при каждом возврате со страницы урока: статусы могли измениться.
-	useEffect(() => {
-		if (!lessonId) fetchLessons(0);
-	}, [lessonId]);
 
 	useEffect(() => {
 		if (!lessonId) return;
@@ -264,7 +246,11 @@ export default function Lessons() {
 				}
 				timer = setTimeout(poll, POLL_INTERVAL_MS);
 			} catch (e: any) {
-				if (!cancelled) setPollError(e.message || 'Не удалось получить статус');
+				if (!cancelled) {
+					setLesson(null);
+					setTranscript(null);
+					setPollError(e.message || 'Не удалось получить статус');
+				}
 			}
 		};
 		poll();
@@ -307,6 +293,7 @@ export default function Lessons() {
 	};
 
 	const backToList = () => {
+		if (lesson && lesson.id === lessonId) setScope(lesson.is_owner ? 'own' : 'shared');
 		setSearchParams({});
 		setLesson(null);
 		setTranscript(null);
@@ -347,7 +334,7 @@ export default function Lessons() {
 	};
 
 	const handleRetry = async () => {
-		if (!lesson) return;
+		if (!lesson?.is_owner || lesson.id !== lessonId) return;
 		setRetrying(true);
 		setRetryError('');
 		try {
@@ -377,8 +364,8 @@ export default function Lessons() {
 					Все записи
 				</Button>
 				<LessonStatusCard
-					lesson={lesson}
-					transcript={transcript}
+					lesson={lesson?.id === lessonId ? lesson : null}
+					transcript={transcript?.lesson_id === lessonId ? transcript : null}
 					pollError={pollError}
 					onRefresh={() => setPollRun((n) => n + 1)}
 					modelTitle={modelTitle}
@@ -404,187 +391,253 @@ export default function Lessons() {
 				</p>
 			</div>
 
-			<Card className='max-w-3xl mb-8 dark:bg-gray-800 dark:border-gray-700'>
-				<CardHeader>
-					<CardTitle className='dark:text-white'>Новая запись</CardTitle>
-					<CardDescription className='dark:text-gray-400'>
-						Аудио или видео до {MAX_LESSON_UPLOAD_MB} МБ:{' '}
-						{LESSON_EXTENSIONS.map((ext) => ext.slice(1)).join(', ')}
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					<form className='space-y-6' onSubmit={handleUpload} noValidate>
-						<div className='space-y-2'>
-							<Label htmlFor='lesson-file' className='dark:text-gray-300'>
-								Файл записи
-							</Label>
-							<Input
-								id='lesson-file'
-								type='file'
-								accept={LESSON_EXTENSIONS.join(',')}
-								disabled={uploading}
-								onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
-								className='cursor-pointer dark:bg-gray-800 dark:border-gray-600 dark:text-white'
-							/>
-							{file && (
-								<p className='text-sm text-gray-500 dark:text-gray-400 flex items-center gap-2'>
-									<FileAudio className='w-4 h-4' />
-									{file.name} · {formatSize(file.size)}
-								</p>
-							)}
-						</div>
-
-						<div className='space-y-2'>
-							<Label htmlFor='lesson-title' className='dark:text-gray-300'>
-								Название
-							</Label>
-							<Input
-								id='lesson-title'
-								value={title}
-								maxLength={255}
-								disabled={uploading}
-								onChange={(e) => setTitle(e.target.value)}
-								placeholder='Например, Английский: Present Perfect'
-								className='dark:bg-gray-800 dark:border-gray-600 dark:text-white'
-							/>
-						</div>
-
-						<div className='space-y-2'>
-							<Label htmlFor='lesson-topic' className='dark:text-gray-300'>
-								Тема или ключевые слова{' '}
-								<span className='text-gray-400 font-normal'>(необязательно)</span>
-							</Label>
-							<Input
-								id='lesson-topic'
-								value={topic}
-								maxLength={500}
-								disabled={uploading}
-								onChange={(e) => setTopic(e.target.value)}
-								placeholder='Например, признаки государства, федерализм'
-								className='dark:bg-gray-800 dark:border-gray-600 dark:text-white'
-							/>
-							<p className='text-sm text-gray-500 dark:text-gray-400'>
-								Помогает правильно распознать термины и имена.
-							</p>
-						</div>
-
-						<div className='space-y-2'>
-							<Label className='dark:text-gray-300'>Вариант распознавания</Label>
-							{modelsLoading ? (
-								<Loader2 className='w-5 h-5 animate-spin text-blue-500' />
-							) : modelsError ? (
-								<div className='flex items-center gap-3'>
-									<p className='text-sm text-red-500'>{modelsError}</p>
-									<Button type='button' variant='outline' size='sm' onClick={fetchModels}>
-										Повторить
-									</Button>
-								</div>
-							) : (
-								<ModelPicker
-									models={models}
-									value={model}
-									onChange={setModel}
-									disabled={uploading}
-								/>
-							)}
-							<p className='text-sm text-gray-500 dark:text-gray-400'>
-								Длинная запись обрабатывается несколько минут и дольше.{' '}
-								{model === 'quality' && QUALITY_FIRST_RUN_HINT}
-							</p>
-						</div>
-
-						{uploading && (
-							<div className='space-y-2'>
-								<Progress value={Math.round(progress * 100)} />
-								<p className='text-sm text-gray-500 dark:text-gray-400'>
-									{progress < 1
-										? `Отправляем файл: ${Math.round(progress * 100)}%. Не закрывайте страницу.`
-										: 'Файл отправлен, сервер сохраняет запись…'}
-								</p>
-							</div>
-						)}
-
-						{formError && (
-							<p className='text-sm text-red-500' role='alert'>
-								{formError}
-							</p>
-						)}
-
-						<Button
-							type='submit'
-							disabled={uploading || modelsLoading || !!modelsError}
-							className='bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
-						>
-							{uploading ? (
-								<Loader2 className='w-4 h-4 mr-2 animate-spin' />
-							) : (
-								<Upload className='w-4 h-4 mr-2' />
-							)}
-							Загрузить и распознать
-						</Button>
-					</form>
-				</CardContent>
-			</Card>
-
-			<Card className='max-w-3xl dark:bg-gray-800 dark:border-gray-700'>
-				<CardHeader>
-					<CardTitle className='dark:text-white'>Мои записи</CardTitle>
-					<CardDescription className='dark:text-gray-400'>
-						Записи и их текст видите только вы
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					{listError ? (
-						<div className='flex items-center gap-3'>
-							<p className='text-sm text-red-500'>{listError}</p>
-							<Button variant='outline' size='sm' onClick={() => fetchLessons(0)}>
-								Повторить
-							</Button>
-						</div>
-					) : myLessons.length === 0 ? (
-						listLoading ? (
-							<Loader2 className='w-5 h-5 animate-spin text-blue-500' />
-						) : (
-							<p className='text-sm text-gray-500 dark:text-gray-400'>
-								Записей пока нет. Загрузите первую с помощью формы выше.
-							</p>
-						)
-					) : (
-						<div className='space-y-2'>
-							{myLessons.map((item) => (
-								<button
-									key={item.id}
-									type='button'
-									onClick={() => openLesson(item)}
-									className='w-full text-left p-4 rounded-lg border border-gray-200 hover:border-blue-300 hover:bg-blue-50/40 dark:border-gray-600 dark:hover:bg-blue-900/20 transition-all cursor-pointer flex flex-wrap items-center justify-between gap-3'
-								>
-									<div className='min-w-0'>
-										<p className='font-medium text-gray-900 dark:text-gray-100 truncate'>
-											{item.title}
+			<Tabs
+				value={scope}
+				onValueChange={(value) => setScope(value === 'shared' ? 'shared' : 'own')}
+				className='max-w-3xl'
+			>
+				<TabsList aria-label='Списки записей уроков'>
+					<TabsTrigger value='own'>Мои записи</TabsTrigger>
+					<TabsTrigger value='shared'>Присланные мне</TabsTrigger>
+				</TabsList>
+				<TabsContent value='own' forceMount className='data-[state=inactive]:hidden'>
+					<Card className='max-w-3xl mb-8 dark:bg-gray-800 dark:border-gray-700'>
+						<CardHeader>
+							<CardTitle className='dark:text-white'>Новая запись</CardTitle>
+							<CardDescription className='dark:text-gray-400'>
+								Аудио или видео до {MAX_LESSON_UPLOAD_MB} МБ:{' '}
+								{LESSON_EXTENSIONS.map((ext) => ext.slice(1)).join(', ')}
+							</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<form className='space-y-6' onSubmit={handleUpload} noValidate>
+								<div className='space-y-2'>
+									<Label htmlFor='lesson-file' className='dark:text-gray-300'>
+										Файл записи
+									</Label>
+									<Input
+										id='lesson-file'
+										aria-describedby='lesson-recording-consent'
+										type='file'
+										accept={LESSON_EXTENSIONS.join(',')}
+										disabled={uploading}
+										onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
+										className='cursor-pointer dark:bg-gray-800 dark:border-gray-600 dark:text-white'
+									/>
+									<p
+										id='lesson-recording-consent'
+										className='text-sm text-gray-500 dark:text-gray-400'
+									>
+										Записывайте и загружайте чужую речь только с согласия этих людей.
+									</p>
+									{file && (
+										<p className='text-sm text-gray-500 dark:text-gray-400 flex items-center gap-2'>
+											<FileAudio className='w-4 h-4' />
+											{file.name} · {formatSize(file.size)}
 										</p>
+									)}
+								</div>
+
+								<div className='space-y-2'>
+									<Label htmlFor='lesson-title' className='dark:text-gray-300'>
+										Название
+									</Label>
+									<Input
+										id='lesson-title'
+										value={title}
+										maxLength={255}
+										disabled={uploading}
+										onChange={(e) => setTitle(e.target.value)}
+										placeholder='Например, Английский: Present Perfect'
+										className='dark:bg-gray-800 dark:border-gray-600 dark:text-white'
+									/>
+								</div>
+
+								<div className='space-y-2'>
+									<Label htmlFor='lesson-topic' className='dark:text-gray-300'>
+										Тема или ключевые слова{' '}
+										<span className='text-gray-400 font-normal'>(необязательно)</span>
+									</Label>
+									<Input
+										id='lesson-topic'
+										value={topic}
+										maxLength={500}
+										disabled={uploading}
+										onChange={(e) => setTopic(e.target.value)}
+										placeholder='Например, признаки государства, федерализм'
+										className='dark:bg-gray-800 dark:border-gray-600 dark:text-white'
+									/>
+									<p className='text-sm text-gray-500 dark:text-gray-400'>
+										Помогает правильно распознать термины и имена.
+									</p>
+								</div>
+
+								<div className='space-y-2'>
+									<Label className='dark:text-gray-300'>Вариант распознавания</Label>
+									{modelsLoading ? (
+										<Loader2 className='w-5 h-5 animate-spin text-blue-500' />
+									) : modelsError ? (
+										<div className='flex items-center gap-3'>
+											<p className='text-sm text-red-500'>{modelsError}</p>
+											<Button type='button' variant='outline' size='sm' onClick={fetchModels}>
+												Повторить
+											</Button>
+										</div>
+									) : (
+										<ModelPicker
+											models={models}
+											value={model}
+											onChange={setModel}
+											disabled={uploading}
+										/>
+									)}
+									<p className='text-sm text-gray-500 dark:text-gray-400'>
+										Длинная запись обрабатывается несколько минут и дольше.{' '}
+										{model === 'quality' && QUALITY_FIRST_RUN_HINT}
+									</p>
+								</div>
+
+								{uploading && (
+									<div className='space-y-2'>
+										<Progress value={Math.round(progress * 100)} />
 										<p className='text-sm text-gray-500 dark:text-gray-400'>
-											{formatDate(item.created_at)} · «{modelTitle(item.transcription_model)}»
+											{progress < 1
+												? `Отправляем файл: ${Math.round(progress * 100)}%. Не закрывайте страницу.`
+												: 'Файл отправлен, сервер сохраняет запись…'}
 										</p>
 									</div>
-									<StatusLabel status={item.transcript_status} />
-								</button>
-							))}
-							{hasMore && (
+								)}
+
+								{formError && (
+									<p className='text-sm text-red-500' role='alert'>
+										{formError}
+									</p>
+								)}
+
 								<Button
-									variant='outline'
-									disabled={listLoading}
-									onClick={() => fetchLessons(myLessons.length)}
-									className='w-full cursor-pointer'
+									type='submit'
+									disabled={uploading || modelsLoading || !!modelsError}
+									className='bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
 								>
-									{listLoading && <Loader2 className='w-4 h-4 mr-2 animate-spin' />}
-									Показать ещё
+									{uploading ? (
+										<Loader2 className='w-4 h-4 mr-2 animate-spin' />
+									) : (
+										<Upload className='w-4 h-4 mr-2' />
+									)}
+									Загрузить и распознать
 								</Button>
-							)}
-						</div>
-					)}
-				</CardContent>
-			</Card>
+							</form>
+						</CardContent>
+					</Card>
+
+					<LessonList token={token} scope='own' modelTitle={modelTitle} onOpen={openLesson} />
+				</TabsContent>
+				<TabsContent value='shared' forceMount className='data-[state=inactive]:hidden'>
+					<LessonList token={token} scope='shared' modelTitle={modelTitle} onOpen={openLesson} />
+				</TabsContent>
+			</Tabs>
 		</div>
+	);
+}
+
+function LessonList({
+	token,
+	scope,
+	modelTitle,
+	onOpen,
+}: {
+	token: string;
+	scope: LessonScope;
+	modelTitle: (id: TranscriptionModel) => string;
+	onOpen: (lesson: Lesson) => void;
+}) {
+	const [lessons, setLessons] = useState<Lesson[]>([]);
+	const [listLoading, setListLoading] = useState(true);
+	const [listError, setListError] = useState('');
+	const [hasMore, setHasMore] = useState(false);
+	const isShared = scope === 'shared';
+
+	const fetchLessons = async (offset: number) => {
+		setListLoading(true);
+		setListError('');
+		try {
+			const page = await listLessons(token, LIST_PAGE_SIZE, offset, scope);
+			setLessons((prev) => (offset === 0 ? page : [...prev, ...page]));
+			setHasMore(page.length === LIST_PAGE_SIZE);
+		} catch (e: any) {
+			setListError(e.message || 'Не удалось загрузить список записей');
+		} finally {
+			setListLoading(false);
+		}
+	};
+
+	// При возврате с урока список заново запрашивает актуальные статусы.
+	useEffect(() => {
+		fetchLessons(0);
+	}, [token, scope]);
+
+	return (
+		<Card className='dark:bg-gray-800 dark:border-gray-700'>
+			<CardContent className='pt-6'>
+				{listError ? (
+					<div className='flex items-center gap-3'>
+						<p className='text-sm text-red-500'>{listError}</p>
+						<Button variant='outline' size='sm' onClick={() => fetchLessons(0)}>
+							Повторить
+						</Button>
+					</div>
+				) : lessons.length === 0 ? (
+					listLoading ? (
+						<Loader2 className='w-5 h-5 animate-spin text-blue-500' />
+					) : (
+						<p className='text-sm text-gray-500 dark:text-gray-400'>
+							{isShared
+								? 'С вами пока не поделились ни одной записью.'
+								: 'Записей пока нет. Загрузите первую с помощью формы выше.'}
+						</p>
+					)
+				) : (
+					<div className='space-y-2'>
+						{lessons.map((item) => (
+							<button
+								key={item.id}
+								type='button'
+								onClick={() => onOpen(item)}
+								className='w-full text-left p-4 rounded-lg border border-gray-200 hover:border-blue-300 hover:bg-blue-50/40 dark:border-gray-600 dark:hover:bg-blue-900/20 transition-all cursor-pointer flex flex-wrap items-center justify-between gap-3'
+							>
+								<div className='min-w-0'>
+									<p className='font-medium text-gray-900 dark:text-gray-100 truncate'>
+										{item.title}
+									</p>
+									<p className='text-sm text-gray-500 dark:text-gray-400'>
+										{formatDate(item.created_at)}
+										{item.is_owner && ` · «${modelTitle(item.transcription_model)}»`}
+									</p>
+								</div>
+								{!item.is_owner && item.transcript_status !== 'DONE' ? (
+									<span className='text-sm text-gray-500 dark:text-gray-400'>
+										{SHARED_WAITING}
+									</span>
+								) : (
+									<StatusLabel status={item.transcript_status} />
+								)}
+							</button>
+						))}
+						{hasMore && (
+							<Button
+								variant='outline'
+								disabled={listLoading}
+								onClick={() => fetchLessons(lessons.length)}
+								className='w-full cursor-pointer'
+							>
+								{listLoading && <Loader2 className='w-4 h-4 mr-2 animate-spin' />}
+								Показать ещё
+							</Button>
+						)}
+					</div>
+				)}
+			</CardContent>
+		</Card>
 	);
 }
 
@@ -830,6 +883,8 @@ function LessonStatusCard({
 	retryError: string;
 }) {
 	const status = lesson?.transcript_status ?? null;
+	const isOwner = lesson?.is_owner === true;
+	const waitingForSharedTranscript = lesson?.is_owner === false && status !== 'DONE';
 	const view = status ? STATUS_VIEW[status] : null;
 	const StatusIcon = view?.icon;
 	const isActive = status === 'PENDING' || status === 'PROCESSING';
@@ -842,8 +897,8 @@ function LessonStatusCard({
 				</CardTitle>
 				{lesson && (
 					<CardDescription className='dark:text-gray-400'>
-						Вариант «{modelTitle(lesson.transcription_model)}»
-						{lesson.topic ? ` · Тема: ${lesson.topic}` : ''} · загружено{' '}
+						{isOwner && `Вариант «${modelTitle(lesson.transcription_model)}» · `}
+						{lesson.topic && `Тема: ${lesson.topic} · `}Загружено{' '}
 						{formatDate(lesson.created_at)}
 					</CardDescription>
 				)}
@@ -858,6 +913,10 @@ function LessonStatusCard({
 							Проверить снова
 						</Button>
 					</div>
+				) : waitingForSharedTranscript ? (
+					<p className='text-sm text-gray-500 dark:text-gray-400' aria-live='polite'>
+						{SHARED_WAITING}
+					</p>
 				) : !view || !StatusIcon ? (
 					<Loader2 className='w-6 h-6 animate-spin text-blue-500' />
 				) : (
@@ -884,7 +943,7 @@ function LessonStatusCard({
 					</div>
 				)}
 
-				{status === 'DONE' && transcript?.note && (
+				{isOwner && status === 'DONE' && transcript?.note && (
 					<div className='flex gap-2 p-3 rounded-md bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300 text-sm'>
 						<TriangleAlert className='w-4 h-4 mt-0.5 flex-shrink-0' />
 						<p>{transcript.note}</p>
@@ -893,7 +952,7 @@ function LessonStatusCard({
 
 				{status === 'DONE' && transcript && <TranscriptView transcript={transcript} />}
 
-				{status === 'FAILED' && (
+				{isOwner && status === 'FAILED' && (
 					<div className='space-y-4'>
 						<div className='p-3 rounded-md bg-red-50 text-red-800 dark:bg-red-900/20 dark:text-red-300 text-sm'>
 							<p className='font-medium'>Причина</p>
