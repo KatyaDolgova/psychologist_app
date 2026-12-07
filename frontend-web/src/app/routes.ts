@@ -32,7 +32,6 @@ export const router = createBrowserRouter([
 							{ path: 'clients', Component: Clients },
 							{ path: 'clients/:id', Component: ClientDetails },
 							{ path: 'working-hours', Component: WorkingHours },
-							{ path: 'lessons', Component: Lessons },
 						],
 					},
 					{
@@ -44,6 +43,7 @@ export const router = createBrowserRouter([
 					},
 					{ path: 'sessions', Component: Sessions },
 					{ path: 'chats', Component: Chats },
+					{ path: 'lessons', Component: Lessons },
 					{ path: 'profile', Component: Profile },
 					{ path: '*', Component: NotFound },
 				],
