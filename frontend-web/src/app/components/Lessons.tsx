@@ -376,7 +376,7 @@ export default function Lessons() {
 	if (lessonId) {
 		const currentLesson = lesson?.id === lessonId ? lesson : null;
 		return (
-			<div className='p-8 bg-gray-50 dark:bg-gray-900 min-h-screen'>
+			<div className='p-3 md:p-8 bg-gray-50 dark:bg-gray-900 min-h-screen'>
 				<Button
 					variant='ghost'
 					onClick={backToList}
@@ -419,7 +419,7 @@ export default function Lessons() {
 	}
 
 	return (
-		<div className='p-8 bg-gray-50 dark:bg-gray-900 min-h-screen'>
+		<div className='p-3 md:p-8 bg-gray-50 dark:bg-gray-900 min-h-screen'>
 			<div className='mb-8'>
 				<h1 className='text-3xl font-bold text-gray-900 dark:text-white'>
 					Записи уроков
@@ -793,7 +793,7 @@ function TranscriptView({ transcript }: { transcript: Transcript }) {
 						variant='outline'
 						size='sm'
 						onClick={() => copy('plain')}
-						className='cursor-pointer'
+						className='cursor-pointer max-md:h-auto max-md:min-h-8 max-md:whitespace-normal max-md:text-left'
 					>
 						{copied === 'plain' ? (
 							<Check className='w-4 h-4 mr-2' />
@@ -806,7 +806,7 @@ function TranscriptView({ transcript }: { transcript: Transcript }) {
 						variant='outline'
 						size='sm'
 						onClick={() => copy('timed')}
-						className='cursor-pointer'
+						className='cursor-pointer max-md:h-auto max-md:min-h-8 max-md:whitespace-normal max-md:text-left'
 					>
 						{copied === 'timed' ? (
 							<Check className='w-4 h-4 mr-2' />
@@ -819,7 +819,7 @@ function TranscriptView({ transcript }: { transcript: Transcript }) {
 			</div>
 
 			<div className='flex flex-wrap items-center gap-2'>
-				<div className='relative flex-1 min-w-[200px]'>
+				<div className='relative flex-1 min-w-0 max-md:basis-full md:min-w-[200px]'>
 					<Search className='w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400' />
 					<Input
 						id='transcript-search'
@@ -885,14 +885,14 @@ function TranscriptView({ transcript }: { transcript: Transcript }) {
 					<div
 						key={i}
 						id={`segment-${i}`}
-						className={`flex gap-4 p-3 ${
+						className={`flex gap-2 p-2 md:gap-4 md:p-3 ${
 							i === activeSegment ? 'bg-yellow-50 dark:bg-yellow-900/20' : ''
 						}`}
 					>
-						<span className='w-16 flex-shrink-0 text-sm tabular-nums text-gray-400'>
+						<span className='w-12 md:w-16 flex-shrink-0 text-sm tabular-nums text-gray-400'>
 							{formatTimecode(s.start)}
 						</span>
-						<p className='text-gray-800 dark:text-gray-200 leading-relaxed'>
+						<p className='min-w-0 wrap-break-word text-gray-800 dark:text-gray-200 leading-relaxed'>
 							<Highlighted text={s.text} needle={needle} />
 						</p>
 					</div>
@@ -938,7 +938,7 @@ function LessonStatusCard({
 
 	return (
 		<Card className='max-w-4xl dark:bg-gray-800 dark:border-gray-700'>
-			<CardHeader>
+			<CardHeader className='max-md:px-3'>
 				<CardTitle className='dark:text-white'>
 					{lesson?.title ?? 'Запись урока'}
 				</CardTitle>
@@ -950,7 +950,7 @@ function LessonStatusCard({
 					</CardDescription>
 				)}
 			</CardHeader>
-			<CardContent className='space-y-5'>
+			<CardContent className='space-y-5 max-md:px-3'>
 				{pollError ? (
 					<div className='flex flex-wrap items-center gap-3'>
 						<p className='text-sm text-red-500' role='alert'>
