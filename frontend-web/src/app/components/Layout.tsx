@@ -20,6 +20,7 @@ import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
 import { UserProvider, useUser } from '../context/UserContext';
 import { BrandMark, BrandName, BRAND_TAGLINE } from './Brand';
+import { cn } from './ui/utils';
 
 type NavItem = {
 	to: string;
@@ -92,6 +93,10 @@ function LayoutInner() {
 	const [mounted, setMounted] = useState(false);
 	const [open, setOpen] = useState(false);
 	const { profile } = useUser();
+	const compactLessonsNav = location.pathname === '/lessons';
+	const compactNavButton = compactLessonsNav && 'max-md:justify-center max-md:px-0';
+	const navLabelClass = compactLessonsNav ? 'max-md:sr-only' : undefined;
+	const navIconClass = cn('w-5 h-5 mr-3', compactLessonsNav && 'max-md:mr-0');
 
 	useEffect(() => {
 		setMounted(true);
@@ -120,10 +125,16 @@ function LayoutInner() {
 
 	return (
 		<div className='flex h-screen bg-gray-50 dark:bg-gray-900'>
-			<aside className='w-64 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 flex flex-col'>
-				<div className='p-6 border-b border-gray-200 dark:border-gray-700 flex items-center gap-3'>
+			<aside className={cn(
+				'w-64 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 flex flex-col',
+				compactLessonsNav && 'max-md:w-14 max-md:shrink-0',
+			)}>
+				<div className={cn(
+					'p-6 border-b border-gray-200 dark:border-gray-700 flex items-center gap-3',
+					compactLessonsNav && 'max-md:justify-center max-md:p-2',
+				)}>
 					<BrandMark />
-					<div className='min-w-0'>
+					<div className={cn('min-w-0', compactLessonsNav && 'max-md:hidden')}>
 						<h1 className='text-xl font-semibold text-gray-900 dark:text-white leading-tight'>
 							<BrandName />
 						</h1>
@@ -133,30 +144,35 @@ function LayoutInner() {
 					</div>
 				</div>
 
-				<nav className='flex-1 p-4 space-y-1'>
+				<nav className={cn('flex-1 p-4 space-y-1', compactLessonsNav && 'max-md:p-2')}>
 					{NAV_ITEMS.map(({ to, icon: Icon, label, exact }) => (
 						<Link key={to} to={to}>
 							<Button
 								variant='ghost'
-								className={navClass(isActive(to, exact))}
+								className={cn(navClass(isActive(to, exact)), compactNavButton)}
 							>
-								<Icon className='w-5 h-5 mr-3' />
-								{label}
+								<Icon className={navIconClass} />
+								<span className={navLabelClass}>{label}</span>
 							</Button>
 						</Link>
 					))}
 				</nav>
 
-				<div className='p-4 border-t border-gray-200 dark:border-gray-700'>
+				<div className={cn(
+					'p-4 border-t border-gray-200 dark:border-gray-700',
+					compactLessonsNav && 'max-md:p-2',
+				)}>
 					<Link to='/profile'>
 						<div
-							className={`flex items-center mb-3 p-2 rounded-lg cursor-pointer transition-colors ${
+							className={cn(
+								'flex items-center mb-3 p-2 rounded-lg cursor-pointer transition-colors',
+								compactLessonsNav && 'max-md:justify-center max-md:p-0',
 								isActive('/profile')
 									? isSpecialist
 										? 'bg-purple-50 dark:bg-purple-900/30'
 										: 'bg-blue-50 dark:bg-blue-900/30'
-									: 'hover:bg-gray-100 dark:hover:bg-gray-700'
-							}`}
+									: 'hover:bg-gray-100 dark:hover:bg-gray-700',
+							)}
 						>
 							<div
 								className={`w-10 h-10 rounded-full overflow-hidden flex items-center justify-center font-semibold flex-shrink-0 ${
@@ -175,7 +191,7 @@ function LayoutInner() {
 									(profile?.initials ?? '—')
 								)}
 							</div>
-							<div className='ml-3 min-w-0'>
+							<div className={cn('ml-3 min-w-0', navLabelClass)}>
 								<p className='text-sm font-medium text-gray-900 dark:text-white truncate'>
 									{profile?.displayName ?? '...'}
 								</p>
@@ -189,20 +205,23 @@ function LayoutInner() {
 					{mounted && (
 						<Button
 							variant='ghost'
-							className='w-full justify-start text-gray-700 dark:text-gray-300 mb-2 cursor-pointer hover:dark:bg-blue-900/30'
+							className={cn(
+								'w-full justify-start text-gray-700 dark:text-gray-300 mb-2 cursor-pointer hover:dark:bg-blue-900/30',
+								compactNavButton,
+							)}
 							onClick={() =>
 								setTheme(theme === 'dark' ? 'light' : 'dark')
 							}
 						>
 							{theme === 'dark' ? (
 								<>
-									<Sun className='w-5 h-5 mr-3' />
-									Светлая тема
+									<Sun className={navIconClass} />
+									<span className={navLabelClass}>Светлая тема</span>
 								</>
 							) : (
 								<>
-									<Moon className='w-5 h-5 mr-3' />
-									Тёмная тема
+									<Moon className={navIconClass} />
+									<span className={navLabelClass}>Тёмная тема</span>
 								</>
 							)}
 						</Button>
@@ -210,11 +229,14 @@ function LayoutInner() {
 
 					<Button
 						variant='ghost'
-						className='w-full justify-start text-gray-700 dark:text-gray-300 cursor-pointer hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20'
+						className={cn(
+							'w-full justify-start text-gray-700 dark:text-gray-300 cursor-pointer hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20',
+							compactNavButton,
+						)}
 						onClick={() => setOpen(true)}
 					>
-						<LogOut className='w-5 h-5 mr-3' />
-						Выход
+						<LogOut className={navIconClass} />
+						<span className={navLabelClass}>Выход</span>
 					</Button>
 				</div>
 
